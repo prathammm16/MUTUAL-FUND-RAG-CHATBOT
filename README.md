@@ -162,4 +162,4 @@ Please do not report vulnerabilities publicly with secrets or exploitable detail
 
 ## Licence
 
-No licence file is currently included in this repository. Until the maintainer adds and commits a licence, do not assume that the code is available for reuse, redistribution or modification. See [Choose a Licence](https://choosealicense.com/) and confirm the intended terms before adding one.
+This project is distributed under the MIT License. See [LICENSE](LICENSE) for the full terms. The maintainer should ensure all included code and assets are original or compatible with this licence.
