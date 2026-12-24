@@ -1,196 +1,165 @@
-# HDFC Mutual Fund FAQ Assistant (Facts-Only RAG)
+# HDFC Mutual Fund FAQ Assistant
 
+A facts-first retrieval-augmented FAQ assistant for five HDFC mutual fund schemes, with a focus on grounded answers, clear source references, and safeguards against personalised investment advice.
 
+> **Important:** This project is an educational information tool, not investment advice. It does not recommend buying, selling, or switching mutual funds. Users should verify scheme information against the official documents and consult a qualified professional for personal financial decisions.
 
-Facts-only FAQ assistant for five HDFC schemes on Groww. See [docs/problemStatement.md](docs/problemStatement.md) and [docs/implementation-plan.md](docs/implementation-plan.md).
+## What the project does
 
+The application retrieves relevant information from a defined corpus of scheme documents and uses that context to answer factual questions. A rule-based query classifier runs before retrieval to identify requests that should be refused or handled differently.
 
+### Current capabilities documented in the project
 
-## Phase 0 — Setup (complete)
+- **Document ingestion:** fetches and parses source pages, builds a structured corpus, and chunks content for retrieval.
+- **Local embeddings:** uses BGE-small embeddings through sentence-transformers by default.
+- **Vector search:** stores and retrieves chunks with ChromaDB.
+- **Query safeguards:** classifies queries into categories including factual questions, advisory requests, performance comparisons, personally identifiable information, and out-of-corpus questions.
+- **Grounded responses:** assembles retrieved context before generation and provides source references in the chat UI.
+- **API:** FastAPI endpoints for chat, health checks, and scheme listing.
+- **Daily refresh:** an ingestion pipeline and scheduler configuration for refreshing the corpus.
+- **Quality checks:** pytest suites covering parsing, chunking, retrieval, classification, API behaviour, UI and pipeline gates.
 
+## Architecture
 
+The documented request flow is:
+
+1. Receive a question through the chat interface or API.
+2. Classify the query before retrieval.
+3. Refuse or redirect disallowed query types where appropriate.
+4. Retrieve relevant scheme chunks from the ChromaDB index.
+5. Assemble grounded context.
+6. Generate an answer and validate it.
+7. Return the answer with source references and a persistent disclaimer.
+
+The ingestion flow is:
+
+1. Fetch source pages (or use existing raw data in offline mode).
+2. Parse pages into structured sections.
+3. Chunk the sections.
+4. Generate local embeddings.
+5. Build or refresh the ChromaDB index.
+6. Run validation and test gates.
+
+## Technology
+
+- Python
+- FastAPI
+- ChromaDB
+- sentence-transformers / BGE-small (local embeddings)
+- Groq (optional LLM generation)
+- pytest
+- HTML/JavaScript chat UI
+
+## Quick start
+
+The commands below follow the Windows/PowerShell workflow documented in this repository.
+
+### 1. Create an environment and install dependencies
 
 ```powershell
-
-cd MUTUAL-FUND-RAG-CHATBOT
-
 python -m venv .venv
-
-.venv\Scripts\pip install -r requirements-phase0.txt
-
-.venv\Scripts\python -m pytest tests/test_config.py -v
-
-```
-
-
-
-## Phase 1 — Parsing, sectioning & chunking (complete)
-
-
-
-Sectioning + chunking strategy: [docs/implementation-plan.md § Phase 1](docs/implementation-plan.md#phase-1--corpus-parsing-sectioning--chunking).
-
-
-
-```powershell
-
-.venv\Scripts\pip install httpx
-
-python scripts/fetch_raw.py
-
-python scripts/build_corpus.py       # writes data/corpus/ and data/chunks/
-
-python scripts/validate_parse.py
-
-python -m pytest tests/test_parse.py tests/test_corpus.py tests/test_fetch.py tests/test_chunk.py tests/test_phase1_gate.py -v
-
-```
-
-
-
-## Phase 2 — Embedding & Chroma index (complete)
-
-Uses **BGE-small** (local) + **ChromaDB**. See [implementation-plan.md § Phase 2](docs/implementation-plan.md#phase-2--embedding--vector-index).
-
-```powershell
+.venv\\Scripts\\Activate.ps1
 pip install -r requirements.txt
+```
+
+For the initial setup checks, the project also documents:
+
+```powershell
+.venv\\Scripts\\pip install -r requirements-phase0.txt
+.venv\\Scripts\\python -m pytest tests/test_config.py -v
+```
+
+### 2. Configure environment variables
+
+```powershell
 copy .env.example .env
+```
+
+Local BGE embeddings are the default. Groq generation requires `GROQ_API_KEY`. `OPENAI_API_KEY` is only needed if you intentionally configure optional paid OpenAI embeddings. Never commit API keys or other secrets.
+
+### 3. Build the corpus and index
+
+```powershell
+python scripts/fetch_raw.py
+python scripts/build_corpus.py
 python scripts/build_index.py --reset
-python scripts/smoke_retrieve.py
-python -m pytest tests/test_embed.py tests/test_ingestion.py tests/test_phase2_gate.py -v
 ```
 
-Copy `.env.example` to `.env` before Phase 2. **Embeddings default to free local BGE** (`sentence-transformers`); Phase 5 chat uses **Groq** (`GROQ_API_KEY`). `OPENAI_API_KEY` is only for optional paid OpenAI embeddings.
-
-
-
-**Full stack** (Phase 2+): `pip install -r requirements.txt` (Chroma 1.x ships prebuilt Windows wheels; no C++ build tools needed).
-
-
-
-## Phase 3 — Query classifier & compliance (complete)
-
-Rule-based classifier runs **before** retrieval. See [implementation-plan.md § Phase 3](docs/implementation-plan.md#phase-3--query-classifier--compliance).
+If you already have raw source data and want to run ingestion offline:
 
 ```powershell
-python -m pytest tests/test_classifier.py -v
-```
-
-Classes: `ADVISORY`, `PERFORMANCE_COMPARE`, `PII`, `OUT_OF_CORPUS`, `FACTUAL`. Refusals include AMFI/SEBI educational links from config.
-
-## Phase 4 — Retriever (complete)
-
-Scheme filter, section boost, BGE thresholds, `[CONTEXT]` assembly. See [implementation-plan.md § Phase 4](docs/implementation-plan.md#phase-4--retriever--context-assembly).
-
-```powershell
-python -m pytest tests/test_retriever.py -v
-```
-
-## Phase 5 — RAG backend & API (complete)
-
-`app/rag/backend.py` runs classify → retrieve → generate → validate. FastAPI: `POST /api/chat`, `GET /api/health`, `GET /api/schemes`. Template answers work without `GROQ_API_KEY`; set the key for Groq LLM generation.
-
-```powershell
-python -m pytest tests/test_golden.py -v
-python scripts/smoke_chat.py --template
-uvicorn app.main:app --reload --port 8000
-# or: python scripts/run_api.py --reload
-```
-
-## Phase 6 — Chat UI (complete)
-
-Fintech-style UI in `ui/` (from `stitch Design/`). Served at `http://localhost:8000/` when the API runs.
-
-```powershell
-python scripts/build_index.py --reset   # if needed
-uvicorn app.main:app --reload --port 8000
-# Open http://127.0.0.1:8000/ — welcome, 3 example chips, sticky disclaimer, chat
-python -m pytest tests/test_ui_static.py tests/test_golden.py -v
-```
-
-Features: `POST /api/chat`, loading state, refusal (amber) vs answer (green) cards, escaped HTML, Groww citations in a new tab, empty send disabled.
-
-## Phase 7 — Daily ingestion pipeline (complete)
-
-`run_daily.py`: fetch → parse → chunk → index; lock under `data/ingest/`; first build uses staging + atomic swap; re-runs rebuild in-place when a live index exists; keeps previous index on failure. See [implementation-plan.md § Phase 7](docs/implementation-plan.md#phase-7--daily-ingestion-pipeline).
-
-```powershell
-# Offline (uses existing data/raw/ or uploads/)
 python -m ingestion.run_daily --skip-fetch
-
-# Full daily job (network fetch all 5 Groww pages)
-python -m ingestion.run_daily
-
-python -m pytest tests/test_phase7_daily.py -v
 ```
 
-Optional dev reindex: set `ADMIN_REINDEX_TOKEN` in `.env`, then `POST /api/admin/reindex` with header `X-Admin-Token`.
-
-## Phase 8 — Daily scheduler (complete)
-
-Daily refresh at **10:00 AM IST** (`INGEST_CRON_SCHEDULE=0 10 * * *`, `INGEST_TIMEZONE=Asia/Kolkata`). External scheduler calls `scripts/reindex.sh` → `python -m ingestion.run_daily`. See [scheduler/README.md](scheduler/README.md) and [implementation-plan.md § Phase 8](docs/implementation-plan.md#phase-8--daily-scheduler).
+### 4. Run the application
 
 ```powershell
-# Manual smoke (scheduler path)
-bash scripts/reindex.sh --skip-fetch
-
-# OS cron: copy scheduler/cron.example into crontab (set CRON_TZ=Asia/Kolkata)
-# K8s: scheduler/k8s-cronjob.example.yaml
-# GitHub Actions: .github/workflows/daily-ingest.yml (04:30 UTC = 10:00 IST)
-
-python -m pytest tests/test_phase8_scheduler.py -v
+uvicorn app.main:app --reload --port 8000
 ```
 
-## Phase 9 — Tests (complete)
+Open [http://127.0.0.1:8000/](http://127.0.0.1:8000/) in your browser.
 
-Full golden / edge-case coverage, production hardening (rate limits, CORS, admin lockdown), and CI. See [implementation-plan.md § Phase 9](docs/implementation-plan.md#phase-9--tests).
+The documented API routes include:
+
+| Method | Route | Purpose |
+|---|---|---|
+| POST | `/api/chat` | Submit a chat question |
+| GET | `/api/health` | Check application health |
+| GET | `/api/schemes` | List configured schemes |
+
+## Testing
+
+Run the full test suite from the repository root:
 
 ```powershell
-# Full suite (build index first if vector_store/ is empty)
-python scripts/build_index.py --reset   # if needed
 python -m pytest -v
-# or gate script:
-powershell -File scripts/run_tests.ps1
 ```
 
-Production settings in `.env`: `APP_ENV=production`, `CHAT_RATE_LIMIT_PER_MINUTE=30` (or rely on prod default), `CORS_ORIGINS=https://your-ui.example`, `ADMIN_REINDEX_ENABLED=false`.
+If the vector store is empty, build it first:
 
-## Phase 10 — Documentation & deployment (planned)
+```powershell
+python scripts/build_index.py --reset
+python -m pytest -v
+```
 
-README, deployment guide, optional Docker, fellowship demo checklist. See [implementation-plan.md § Phase 10](docs/implementation-plan.md#phase-10--documentation--deployment).
+The repository also documents focused test groups for configuration, fetching, parsing, corpus creation, chunking, embeddings, ingestion, classification, retrieval, golden responses, the daily pipeline, scheduler and UI.
 
-## Project layout
-
-
+## Repository map
 
 ```text
-
-app/config.py       # Scheme registry, aliases, settings
-app/main.py         # FastAPI entry (Phase 5)
-app/api/routes.py   # /api/chat, /api/health, /api/schemes
-app/rag/            # classifier, retriever, generator, validator, backend
-
-ingestion/          # fetch, parse, corpus, chunk, embed, index
-
-data/raw/           # Per scheme: .html, .json, .md (fetched)
-data/corpus/        # Per scheme: .json, .md, .html (parsed sections)
-data/chunks/        # Per scheme: .json, .md + all_chunks.json (Phase 1 chunks)
-vector_store/       # ChromaDB persistence (Phase 2, gitignored)
-
-scripts/            # build_index, reindex.sh, run_tests (Phase 8–9)
-scheduler/          # cron.example, K8s CronJob, scheduler README
-
-tests/              # pytest suites
-
-docs/               # Problem statement, architecture, plan
-
+app/          Application configuration, FastAPI routes and RAG components
+ingestion/    Fetching, parsing, chunking, embedding and indexing pipeline
+data/         Raw source data, parsed corpus and chunks
+scripts/      Build, smoke-test, reindex and test utilities
+scheduler/    Cron, Kubernetes CronJob and scheduler examples
+tests/        Automated tests
+docs/         Problem statement, implementation plan and supporting docs
+ui/           Chat interface
 ```
 
+Generated data and the local vector store may be ignored by Git; follow the repository's `.gitignore` and do not commit private source material or credentials.
 
+## Safety and responsible use
 
-## Disclaimer
+- This tool is for factual educational information only.
+- It is not a financial adviser and must not be presented as one.
+- Do not use generated answers as the sole basis for investment decisions.
+- Verify facts, dates, risk factors, fees and scheme details against current official documents.
+- Treat retrieved documents and user prompts as untrusted input.
+- Do not expose API keys, personal data, or confidential material in issues or logs.
 
+## Current scope and limitations
 
+The README and implementation plan describe support for five HDFC schemes. The project plan labels its documentation/deployment phase as planned. Before relying on this software in production, independently verify source freshness, retrieval quality, security configuration, rate limiting, deployment settings and the complete test suite.
 
-Facts-only. No investment advice.
+## Contributing
 
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request. Contributions should include tests or a clear explanation when tests are not applicable.
+
+## Security
+
+Please do not report vulnerabilities publicly with secrets or exploitable details. See [SECURITY.md](SECURITY.md) for responsible disclosure guidance.
+
+## Licence
+
+No licence file is currently included in this repository. Until the maintainer adds and commits a licence, do not assume that the code is available for reuse, redistribution or modification. See [Choose a Licence](https://choosealicense.com/) and confirm the intended terms before adding one.
